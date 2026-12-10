@@ -64,6 +64,16 @@ status_t readBuffers(const Parcel* parcel, std::vector<native_handle_t*>& handle
     return OK;
 }
 
+void releaseHandles(std::vector<native_handle_t*>& handles) {
+    for (native_handle_t* handle : handles) {
+        if (handle != nullptr) {
+            native_handle_close(handle);
+            native_handle_delete(handle);
+        }
+    }
+    handles.clear();
+}
+
 }  // namespace
 
 OfflineParameters::OfflineParameters() {}
@@ -97,11 +107,13 @@ status_t OfflineParameters::writeToParcel(Parcel* parcel) const {
 status_t OfflineParameters::readFromParcel(const Parcel* parcel) {
     if (parcel == nullptr) return BAD_VALUE;
     status_t res = readBuffers(parcel, mInputHandles, mInputInfo);
-    if (res != OK) return res;
-    res = readBuffers(parcel, mOutputHandles, mOutputInfo);
-    if (res != OK) return res;
-    res = parcel->readParcelable(&mMetadata);
-    if (res != OK) return res;
+    if (res == OK) res = readBuffers(parcel, mOutputHandles, mOutputInfo);
+    if (res == OK) res = parcel->readParcelable(&mMetadata);
+    if (res != OK) {
+        releaseHandles(mInputHandles);
+        releaseHandles(mOutputHandles);
+        return res;
+    }
     mBitmap = interface_cast<IMemory>(parcel->readStrongBinder());
     return OK;
 }

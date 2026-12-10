@@ -21,7 +21,6 @@
 #include <binder/IServiceManager.h>
 #include <cutils/native_handle.h>
 #include <utils/Log.h>
-#include <unistd.h>
 
 namespace android {
 
@@ -70,17 +69,11 @@ binder::Status OfflineProcService::setPath(const String16& path) {
     return binder::Status::ok();
 }
 
-binder::Status OfflineProcService::addMetadata(int32_t fd, const CameraMetadata& metadata) {
-    if (fd >= 0) {
-        int dumpFd = dup(fd);
-        if (dumpFd >= 0) {
-            ALOGD("metadata.dump");
-            metadata.dump(dumpFd, 2);
-            close(dumpFd);
-        }
-    }
+binder::Status OfflineProcService::addMetadata(int32_t /*fd*/,
+                                               const CameraMetadata& /*metadata*/) {
+    // fd is a raw number from the caller's process, never use it here.
     Mutex::Autolock _l(mLock);
-    mMetadata.push_back(metadata);
+    mMetadataCount++;
     return binder::Status::ok();
 }
 
@@ -94,10 +87,10 @@ binder::Status OfflineProcService::setOfflineListener(
 binder::Status OfflineProcService::processOffline(const hardware::OfflineParameters& params) {
     {
         Mutex::Autolock _l(mLock);
-        if (mMetadata.empty()) {
+        if (mMetadataCount == 0) {
             ALOGE("metaHandle size is zero");
         }
-        mMetadata.clear();
+        mMetadataCount = 0;
     }
     // The handles were duplicated when the request was unparceled.
     releaseHandles(params.mInputHandles);
@@ -106,6 +99,8 @@ binder::Status OfflineProcService::processOffline(const hardware::OfflineParamet
 }
 
 binder::Status OfflineProcService::setBitmapData(const hardware::OfflineParameters& params) {
+    releaseHandles(params.mInputHandles);
+    releaseHandles(params.mOutputHandles);
     Mutex::Autolock _l(mLock);
     mBitmap = params.mBitmap;
     return binder::Status::ok();
@@ -119,7 +114,8 @@ binder::Status OfflineProcService::closeOffline() {
 
 void OfflineProcService::clearLocked() {
     mBitmap.clear();
-    mMetadata.clear();
+    mClient.clear();
+    mMetadataCount = 0;
     mPath = String16();
 }
 

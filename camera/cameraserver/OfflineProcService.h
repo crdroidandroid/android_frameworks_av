@@ -16,8 +16,6 @@
 
 #pragma once
 
-#include <vector>
-
 #include <android/hardware/BnOfflineProcService.h>
 #include <android/hardware/IOfflineProcClient.h>
 #include <binder/IMemory.h>
@@ -63,7 +61,7 @@ class OfflineProcService : public hardware::BnOfflineProcService {
 
     Mutex mLock;
     String16 mPath;
-    std::vector<CameraMetadata> mMetadata;
+    size_t mMetadataCount = 0;
     sp<IMemory> mBitmap;
     sp<hardware::IOfflineProcClient> mClient;
 };
