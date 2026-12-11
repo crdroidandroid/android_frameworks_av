@@ -90,7 +90,6 @@ cc_library {
         // The headers for these interfaces will be available to any modules that
         // include libcamera_client, at the path "aidl/package/path/BnFoo.h"
         ":libcamera_client_aidl",
-        ":libcamera_client_offlineproc_aidl",
 
         // Source for camera interface parcelables, and manually-written interfaces
         "Camera.cpp",
@@ -104,15 +103,20 @@ cc_library {
         "ICamera.cpp",
         "ICameraClient.cpp",
         "ICameraRecordingProxy.cpp",
-        "OfflineParameters.cpp",
-        "OfflineProcClient.cpp",
         "VendorTagDescriptor.cpp",
         "camera2/CaptureRequest.cpp",
         "camera2/ConcurrentCamera.cpp",
         "camera2/OutputConfiguration.cpp",
         "camera2/SessionConfiguration.cpp",
         "camera2/SubmitInfo.cpp",
-    ],
+    ] + select(soong_config_variable("camera", "needs_offline_proc"), {
+        true: [
+            ":libcamera_client_offlineproc_aidl",
+            "OfflineParameters.cpp",
+            "OfflineProcClient.cpp",
+        ],
+        default: [],
+    }),
 
     shared_libs: [
         "android.hardware.common.fmq-V1-cpp",
