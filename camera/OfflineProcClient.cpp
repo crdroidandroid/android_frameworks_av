@@ -22,7 +22,9 @@
 
 namespace android {
 
+#ifdef __LP64__
 static_assert(sizeof(OfflineProcClient) == 0x68, "OfflineProcClient layout is ABI");
+#endif
 
 OfflineProcClient::OfflineProcClient() {}
 

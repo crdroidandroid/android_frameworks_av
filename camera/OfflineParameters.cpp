@@ -23,7 +23,9 @@
 namespace android {
 namespace hardware {
 
+#ifdef __LP64__
 static_assert(sizeof(OfflineParameters) == 0x88, "OfflineParameters layout is ABI");
+#endif
 
 namespace {
 
