@@ -339,7 +339,9 @@ public:
     virtual sp<EffectCallbackInterface> effectCallback() const = 0;
 
     virtual wp<IAfThreadBase> thread() const = 0;
-    virtual void setThread(const sp<IAfThreadBase>& thread) EXCLUDES_EffectChain_Mutex = 0;
+    virtual void setThread(const sp<IAfThreadBase>& thread, bool spatialized = false)
+            EXCLUDES_EffectChain_Mutex = 0;
+    virtual bool isSpatialized() const = 0;
 
     virtual bool isFirstEffect_l(int id) const REQUIRES(audio_utils::EffectChain_Mutex) = 0;
 

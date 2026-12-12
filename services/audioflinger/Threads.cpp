@@ -2923,6 +2923,11 @@ sp<IAfTrack> PlaybackThread::createTrack_l(
             // track must be cleared from the caller as the caller has the AF lock
             goto Exit;
         }
+        const sp<IAfEffectChain> chain = getEffectChain_l(sessionId);
+        // A terminated track can still be counted while its replacement is created.
+        const bool reroute = mType == SPATIALIZER && chain != nullptr
+                && !audio_is_global_session(sessionId) && chain->isSpatialized() != isSpatialized
+                && (hasAudioSession_l(sessionId) & TRACK_SESSION) == 0;
         mTracks.add(track);
         {
             audio_utils::lock_guard _atCbL(audioTrackCbMutex());
@@ -2931,11 +2936,17 @@ sp<IAfTrack> PlaybackThread::createTrack_l(
             }
         }
 
-        sp<IAfEffectChain> chain = getEffectChain_l(sessionId);
-        if (chain != 0) {
+        if (chain != nullptr) {
             track->setMainBuffer(chain->inBuffer());
             chain->setStrategy(getStrategyForStream(track->streamType(), uid));
             chain->incTrackCnt();
+            if (reroute) {
+                lStatus = mAfThreadCallback->moveEffectChain_ll(sessionId, this, this);
+                if (lStatus != NO_ERROR) {
+                    removeTrack_l(track);
+                    goto Exit;
+                }
+            }
         }
 
         if ((*flags & AUDIO_OUTPUT_FLAG_FAST) && (tid != -1)) {
@@ -3566,10 +3577,14 @@ ThreadBase::MetadataUpdate PlaybackThread::updateMetadata_l()
     for (const auto& [session, sessionTrackMetadata] : allSessionsMetadata) {
         metadata.tracks.insert(metadata.tracks.end(),
                 sessionTrackMetadata.begin(), sessionTrackMetadata.end());
-        if (auto chain = getEffectChain_l(session) ; chain != nullptr) {
+        const auto chain = getEffectChain_l(session);
+        if (chain != nullptr) {
             chain->sendMetadata_l(sessionTrackMetadata, {});
         }
-        if ((hasAudioSession_l(session) & IAfThreadBase::SPATIALIZED_SESSION) != 0) {
+        const bool spatialized = mType == SPATIALIZER && chain != nullptr
+                ? chain->isSpatialized()
+                : (hasAudioSession_l(session) & IAfThreadBase::SPATIALIZED_SESSION) != 0;
+        if (spatialized) {
             spatializedTracksMetaData.insert(spatializedTracksMetaData.end(),
                     sessionTrackMetadata.begin(), sessionTrackMetadata.end());
         }
@@ -3862,20 +3877,16 @@ status_t PlaybackThread::addEffectChain_l(const sp<IAfEffectChain>& chain)
     audio_session_t session = chain->sessionId();
     sp<EffectBufferHalInterface> halInBuffer, halOutBuffer;
     float *buffer = nullptr; // only used for non global sessions
+    bool isSessionSpatialized = false;
 
     if (mType == SPATIALIZER) {
         if (!audio_is_global_session(session)) {
             // player sessions on a spatializer output will use a dedicated input buffer and
             // will either output multi channel to mEffectBuffer if the track is spatilaized
             // or stereo to mPostSpatializerBuffer if not spatialized.
-            uint32_t channelMask;
-            bool isSessionSpatialized =
-                (hasAudioSession_l(session) & ThreadBase::SPATIALIZED_SESSION) != 0;
-            if (isSessionSpatialized) {
-                channelMask = mMixerChannelMask;
-            } else {
-                channelMask = mChannelMask;
-            }
+            isSessionSpatialized =
+                    (hasAudioSession_l(session) & ThreadBase::SPATIALIZED_SESSION) != 0;
+            const auto channelMask = isSessionSpatialized ? mMixerChannelMask : mChannelMask;
             size_t numSamples = mNormalFrameCount
                     * (audio_channel_count_from_out_mask(channelMask) + mHapticChannelCount);
             status_t result = mAfThreadCallback->getEffectsFactoryHal()->allocateBuffer(
@@ -3972,7 +3983,7 @@ status_t PlaybackThread::addEffectChain_l(const sp<IAfEffectChain>& chain)
         }
     }
 
-    chain->setThread(this);
+    chain->setThread(this, isSessionSpatialized);
     chain->setInBuffer(halInBuffer);
     chain->setOutBuffer(halOutBuffer);
     // Effect chain for session AUDIO_SESSION_DEVICE is inserted at end of effect
@@ -4357,14 +4368,15 @@ NO_THREAD_SAFETY_ANALYSIS  // manual locking of AudioFlinger
                             && effectChain->containsHapticGeneratingEffect_l()) {
                         activeHapticSessionId = track->sessionId();
                         isHapticSessionSpatialized =
-                                mType == SPATIALIZER && track->isSpatialized();
+                                mType == SPATIALIZER && effectChain->isSpatialized();
                         break;
                     }
                     if (activeHapticSessionId == AUDIO_SESSION_NONE
                             && track->getHapticPlaybackEnabled()) {
                         activeHapticSessionId = track->sessionId();
-                        isHapticSessionSpatialized =
-                                mType == SPATIALIZER && track->isSpatialized();
+                        isHapticSessionSpatialized = mType == SPATIALIZER
+                                && (effectChain != nullptr ? effectChain->isSpatialized()
+                                                           : track->isSpatialized());
                     }
                 }
             }
@@ -6255,7 +6267,9 @@ PlaybackThread::mixer_state MixerThread::prepareTracks_l(
                 AudioMixer::TRACK,
                 AudioMixer::CHANNEL_MASK, (void *)(uintptr_t)track->channelMask());
 
-            if (mType == SPATIALIZER && !track->isSpatialized()) {
+            // All tracks feeding a session buffer must use its channel layout.
+            if (mType == SPATIALIZER
+                    && !(chain != nullptr ? chain->isSpatialized() : track->isSpatialized())) {
                 mAudioMixer->setParameter(
                     trackId,
                     AudioMixer::TRACK,

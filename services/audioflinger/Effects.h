@@ -24,6 +24,7 @@
 #include <mediautils/Synchronization.h>
 #include <private/media/AudioEffectShared.h>
 
+#include <atomic>
 #include <map>  // avoid transitive dependency
 #include <optional>
 #include <vector>
@@ -614,7 +615,9 @@ public:
         const std::optional<const std::vector<playback_track_metadata_v7_t>> spatializedMetadata)
             final REQUIRES(audio_utils::ThreadBase_Mutex);
 
-    void setThread(const sp<IAfThreadBase>& thread) final EXCLUDES_EffectChain_Mutex;
+    void setThread(const sp<IAfThreadBase>& thread, bool spatialized) final
+            EXCLUDES_EffectChain_Mutex;
+    bool isSpatialized() const final { return mSpatialized; }
 
   private:
     bool setVolume_l(uint32_t* left, uint32_t* right, bool force = false)
@@ -757,6 +760,9 @@ public:
              audio_session_t mSessionId; // audio session ID
              sp<EffectBufferHalInterface> mInBuffer;  // chain input buffer
              sp<EffectBufferHalInterface> mOutBuffer; // chain output buffer
+
+    // The chain buffers keep their routing even between tracks on the same session.
+    std::atomic<bool> mSpatialized{false};
 
     // 'volatile' here means these are accessed with atomic operations instead of mutex
     volatile int32_t mActiveTrackCnt;    // number of active tracks connected
