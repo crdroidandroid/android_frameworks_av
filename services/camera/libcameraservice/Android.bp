@@ -258,6 +258,10 @@ cc_library {
     ] + select(soong_config_variable("camera", "package_name"), {
         any @ flag_val: ["-DCAMERA_PACKAGE_NAME=\"" + flag_val + "\""],
         default: [],
+    }) + select(soong_config_variable("camera", "skip_package_name_for_video"), {
+        true: ["-DCAMERA_SKIP_PACKAGE_NAME_FOR_VIDEO"],
+        false: [],
+        default: [],
     }) + select(soong_config_variable("camera", "needs_client_info_lib"), {
         true: ["-DCAMERA_NEEDS_CLIENT_INFO_LIB"],
         false: [],

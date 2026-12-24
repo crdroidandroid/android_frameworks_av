@@ -2601,6 +2601,16 @@ status_t Camera3Device::configureStreamsLocked(int operatingMode,
             ALOGE("%s: Unable to get %s tag", __FUNCTION__, CAMERA_PACKAGE_NAME);
         } else {
             std::string pkgName = CameraService::getCurrPackageName();
+#ifdef CAMERA_SKIP_PACKAGE_NAME_FOR_VIDEO
+            // With the package name set, the preview of video sessions stalls after a
+            // few frames, so leave it empty when a stream feeds the video encoder.
+            for (size_t i = 0; i < mOutputStreams.size(); i++) {
+                if (mOutputStreams[i]->isVideoStream()) {
+                    pkgName.clear();
+                    break;
+                }
+            }
+#endif
             status_t res = const_cast<CameraMetadata&>(sessionParams).update(tag, String8(pkgName.c_str()));
             if (res) {
                 ALOGE("%s: metadata update failed, res = %d", __FUNCTION__, res);
