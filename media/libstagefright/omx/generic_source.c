@@ -268,6 +268,8 @@ function_c_aux
  * buffer. Moreover, the config_change message is complemented with a frame event (FRAME_DROP or FRAME_REPETITION).
  * Note that short frame equivalents - as used for frame length information - means, that e.g. a long frame has the length of 4.
  */
+// The sequence counter may wrap below zero.
+__attribute__((no_sanitize("integer")))
 int
 function_c
     (int                       b_collection_frame_previous    /* [in] Flag indicating if the previous frame was a collection

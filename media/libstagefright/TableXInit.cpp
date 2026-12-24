@@ -97,4 +97,3 @@ TableXInit::~TableXInit()
 }
 
 }; // namespace
-

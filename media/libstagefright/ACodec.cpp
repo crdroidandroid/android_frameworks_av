@@ -3144,27 +3144,6 @@ status_t ACodec::setupEAC3Codec(
             (OMX_INDEXTYPE)OMX_IndexParamAudioAndroidEac3, &def, sizeof(def));
 }
 
-
-template<class T>
-static void InitTblOMXParams(T *params) {
-    params->nSize = sizeof(T);
-    params->seedA = 0;
-    params->seedB = 0;
-    params->seedC = 0;
-
-    params->idA = 0;
-    params->idB = 0;
-    params->idC = 0;
-
-    params->maskA = 0;
-    params->maskB = 0;
-    params->maskC = 0;
-
-    params->sizeA = 0;
-    params->sizeB = 0;
-    params->sizeC = 0;
-}
-
 status_t ACodec::setupAC4Codec(
         bool encoder, int32_t numChannels, int32_t sampleRate) {
     status_t err = setupRawAudioFormat(
@@ -3192,49 +3171,42 @@ status_t ACodec::setupAC4Codec(
 
     def.nChannels = numChannels;
     def.nSampleRate = sampleRate;
-    
+
+    TableXInit tableA(AC4_TABLE_SEC_FRS_CODE, AC4_TABLE_SEC_FRS_MASK_VAL);
+    TableXInit tableB(AC4_TABLE_SEC_MDD_MAX_FRAM, AC4_TABLE_SEC_MMF_MASK_VAL);
+    TableXInit tableC(AC4_TABLE_SEC_MDD_MAX_INST, AC4_TABLE_SEC_MMI_MASK_VAL);
+
+    tableA.init();
+    tableB.init();
+    tableC.init();
+
     OMX_AUDIO_PARAM_ANDROID_AC4TBL tbl;
-    InitTblOMXParams(&tbl);
+    memset(&tbl, 0, sizeof(tbl));
+    tbl.nSize = sizeof(tbl);
 
-    TableXInit *A_OBJ = new TableXInit(AC4_TABLE_SEC_FRS_CODE,
-                                       AC4_TABLE_SEC_FRS_MASK_VAL);
+    tbl.seedA = tableA.getSeed();
+    tbl.seedB = tableB.getSeed();
+    tbl.seedC = tableC.getSeed();
 
-    TableXInit *B_OBJ = new TableXInit(AC4_TABLE_SEC_MDD_MAX_FRAM,
-                                       AC4_TABLE_SEC_MMF_MASK_VAL);
+    tbl.sizeA = tableA.getSize();
+    tbl.sizeB = tableB.getSize();
+    tbl.sizeC = tableC.getSize();
 
-    TableXInit *C_OBJ = new TableXInit(AC4_TABLE_SEC_MDD_MAX_INST,
-                                       AC4_TABLE_SEC_MMI_MASK_VAL);
+    tbl.idA = tableA.getTableID();
+    tbl.idB = tableB.getTableID();
+    tbl.idC = tableC.getTableID();
 
-    A_OBJ->init();
-    B_OBJ->init();
-    C_OBJ->init();
+    tbl.maskA = tableA.getMaskVal();
+    tbl.maskB = tableB.getMaskVal();
+    tbl.maskC = tableC.getMaskVal();
 
-    tbl.seedA = A_OBJ->getSeed();
-    tbl.seedB = B_OBJ->getSeed();
-    tbl.seedC = C_OBJ->getSeed();
+    memcpy(tbl.bufferA, tableA.getBuffer(), sizeof(tbl.bufferA));
+    memcpy(tbl.bufferB, tableB.getBuffer(), sizeof(tbl.bufferB));
+    memcpy(tbl.bufferC, tableC.getBuffer(), sizeof(tbl.bufferC));
 
-    tbl.sizeA = A_OBJ->getSize();
-    tbl.sizeB = B_OBJ->getSize();
-    tbl.sizeC = C_OBJ->getSize();
-
-    tbl.idA = A_OBJ->getTableID();
-    tbl.idB = B_OBJ->getTableID();
-    tbl.idC = C_OBJ->getTableID();
-
-    tbl.maskA = A_OBJ->getMaskVal();
-    tbl.maskB = B_OBJ->getMaskVal();
-    tbl.maskC = C_OBJ->getMaskVal();
-
-    memcpy (tbl.bufferA, A_OBJ->getBuffer(), LUT_BUFFER_SIZE);
-    memcpy (tbl.bufferB, B_OBJ->getBuffer(), TABLE_B_C_U8_SZ);
-    memcpy (tbl.bufferC, C_OBJ->getBuffer(), TABLE_B_C_U8_SZ);
-
-    mOMXNode->setParameter(
+    // Only Dolby decoders support this, ignore failures.
+    (void)mOMXNode->setParameter(
             (OMX_INDEXTYPE)OMX_IndexParamAudioAndroidAc4Tbl, &tbl, sizeof(tbl));
-
-    delete A_OBJ;
-    delete B_OBJ;
-    delete C_OBJ;
 
     return mOMXNode->setParameter(
             (OMX_INDEXTYPE)OMX_IndexParamAudioAndroidAc4, &def, sizeof(def));
