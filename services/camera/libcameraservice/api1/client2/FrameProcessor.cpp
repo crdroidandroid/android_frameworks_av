@@ -221,7 +221,7 @@ status_t FrameProcessor::processFaceDetect(const CameraMetadata &frame,
                         __FUNCTION__, i, faceScores[i]);
             }
 
-            camera_face_t face;
+            camera_face_t face = {};
 
             face.rect[0] = l.mParameters.arrayXToNormalizedWithCrop(
                                 faceRects[i*4 + 0], scalerCrop);
