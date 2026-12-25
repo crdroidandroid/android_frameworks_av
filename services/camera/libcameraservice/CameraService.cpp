@@ -4572,7 +4572,12 @@ status_t CameraService::BasicClient::notifyCameraOpening() {
             mSharedMode);
 
 #if defined (CAMERA_NEEDS_CLIENT_INFO_LIB) || defined (CAMERA_NEEDS_CLIENT_INFO_LIB_OPLUS)
-    gVendorCameraProviderService->setPackageName(getPackageName().c_str());
+    if (gVendorCameraProviderService != nullptr) {
+        auto ret = gVendorCameraProviderService->setPackageName(getPackageName().c_str());
+        if (!ret.isOk()) {
+            ALOGW("%s: Failed to set package name", __FUNCTION__);
+        }
+    }
 #endif
 
     return OK;
